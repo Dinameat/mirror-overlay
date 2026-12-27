@@ -5,7 +5,7 @@
 
 A small, educational Python CLI project that is the **drawing layer** for a virtual mirror. MirrorMap worked in centimetres and `screen_y`; MirrorOverlay takes those same synthetic body anchors, turns them into **pixel coordinates on a described photo frame**, reports which points fall outside the frame, and writes a simple standalone **SVG overlay** (dashed guide lines, dots and labels).
 
-> **Status:** v0.1.0 working. `mirror_overlay.py` and 87 unit tests are in place and passing. All data is made up for practice: it is not a real photo, not a real body and not a fit standard. Standard library only, Python 3.9+.
+> **Status:** v0.1.0 working. `mirror_overlay.py` and 92 unit tests are in place and passing. All data is made up for practice: it is not a real photo, not a real body and not a fit standard. Standard library only, Python 3.9+.
 
 ## Why this project
 The virtual mirror needs a visible layer before it can draw anything useful: the measurements have to land on the right pixels of a picture. MirrorOverlay is that step, and it keeps the same rules as MirrorMap: numbers only, `Decimal` arithmetic, strict CSV validation, tests and honest documentation. It has no camera, it does not open or read any image, and it has no machine-learning model. A "frame" is just a row of numbers: its size in pixels, the row where the head top sits, the row of the floor, and the column of the body centre.
@@ -117,7 +117,7 @@ The file `overlay.svg` is a small transparent SVG document:
 `PROFILE` and `FRAME` accept an ID or a name (`BP_01` or `Ava`, `FR_01` or `"portrait 1080x1920"`); letter case and stray spaces are ignored. If two rows share a name, use the ID.
 
 ### Flags
-`--profiles PATH`, `--frames PATH` (defaults: `data/body_profiles.csv`, `data/frames.csv` next to the script), `--json` for machine-readable output on any command, and `--out PATH` on `svg`. Flags work before or after the command name. With `--json`, `svg` returns the `anchors` fields plus `svg` (the document text) and `output_path` (`null` unless `--out` was given).
+`--profiles PATH`, `--frames PATH` (defaults: `data/body_profiles.csv`, `data/frames.csv` next to the script), `--json` for machine-readable output on any command, and `--out PATH` on `svg`. Flags work before or after the command name. To point the default paths somewhere else, set the environment variable `MIRROR_OVERLAY_DATA_DIR` to a folder that contains `data/` (or to the `data/` folder itself); explicit `--profiles` and `--frames` still win. With `--json`, `svg` returns the `anchors` fields plus `svg` (the document text) and `output_path` (`null` unless `--out` was given).
 
 ### Exit codes
 - `0` — success.
@@ -157,7 +157,7 @@ Validation is strict: missing files, unreadable files, invalid UTF-8, missing he
 mirror-overlay/
 ├── mirror_overlay.py              # the whole CLI (standard library only)
 ├── pyproject.toml                 # packaging metadata; installs the `mirror-overlay` command
-├── tests/test_mirror_overlay.py   # 87 unittest tests
+├── tests/test_mirror_overlay.py   # 92 unittest tests
 ├── data/
 │   ├── body_profiles.csv
 │   ├── frames.csv
@@ -182,7 +182,7 @@ python3 mirror_overlay.py --json anchors Ava "portrait 1080x1920"
 python3 -m unittest discover -s tests -v
 ```
 
-Optional: `pip install .` puts a `mirror-overlay` command on your PATH; run it from the project folder (so it can find `data/`) or pass `--profiles` and `--frames`. The program prints its report to the terminal (standard output); errors go to standard error. Open the SVG file in any browser or vector editor to look at it.
+Optional: `pip install .` puts a `mirror-overlay` command on your PATH; run it from the project folder, set `MIRROR_OVERLAY_DATA_DIR`, or pass `--profiles` and `--frames`. The program prints its report to the terminal (standard output); errors go to standard error. Open the SVG file in any browser or vector editor to look at it.
 
 ## Limitations
 - Every profile and frame is invented for practice. A frame is five numbers, not a photo; the overlay has never seen an actual image.

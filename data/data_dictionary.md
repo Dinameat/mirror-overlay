@@ -73,6 +73,7 @@ Coordinates in the SVG are rounded to 0.1 px. Points outside the frame are still
 `summary`, `profiles`, `frames`, `anchors PROFILE FRAME`, `check FRAME`, `svg PROFILE FRAME` (`--out PATH` writes the SVG to a file instead of standard output).
 
 - `PROFILE` and `FRAME` accept an ID or a name; letter case and stray spaces are ignored.
+- Default data files live in `data/` next to the script. Setting `MIRROR_OVERLAY_DATA_DIR` to a folder that contains `data/frames.csv` (or directly to the `data/` folder) moves those defaults; `--profiles` and `--frames` override everything.
 - `summary` counts profiles, frames and placements (profile × frame), how many placements are fully inside the frame, the tightest frame (fewest profiles fully inside; ties go to the smallest `frame_id`), the most often clipped point (ties go to the first point in drawing order), and the frame with the widest body span (ties go to the smallest `frame_id`).
 - `--json` prints machine-readable JSON for every command. For `svg` the JSON holds the same fields as `anchors` plus `svg` (the document text) and `output_path` (`null` unless `--out` was given).
 

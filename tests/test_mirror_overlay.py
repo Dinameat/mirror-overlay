@@ -2,12 +2,13 @@
 # Copyright (c) 2026 Dina Torabi. Licensed under GPL-3.0-or-later (see LICENSE).
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from decimal import Decimal
 from pathlib import Path
 
@@ -30,6 +31,23 @@ def _run(argv: list[str]) -> tuple[int, str, str]:
     with redirect_stdout(stdout), redirect_stderr(stderr):
         code = mo.main(argv)
     return code, stdout.getvalue(), stderr.getvalue()
+
+
+@contextmanager
+def _env(name: str, value: str | None):
+    """Temporarily set (or remove) an environment variable."""
+    previous = os.environ.get(name)
+    if value is None:
+        os.environ.pop(name, None)
+    else:
+        os.environ[name] = value
+    try:
+        yield
+    finally:
+        if previous is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = previous
 
 
 def _svg_point(document: str, name: str) -> ET.Element:
@@ -452,6 +470,39 @@ class MirrorOverlayTests(unittest.TestCase):
         self.assertEqual(mo._out(Decimal("6.552"), 1), 6.6)
         self.assertEqual(mo._fixed(Decimal("460.25"), 1), "460.3")
         self.assertEqual(mo._fixed(Decimal("180"), 1), "180.0")
+
+    def test_svg_helpers_round_half_up(self) -> None:
+        # 2.25 and 0.15 are exact halves that float formatting rounds to even (2.2 and 0.1).
+        self.assertEqual(mo._svg_coord(Decimal("2.25")), "2.3")
+        self.assertEqual(mo._svg_coord(0.15), "0.2")
+        self.assertEqual(mo._svg_coord(460.25), "460.3")
+        self.assertEqual(mo._svg_coord(180), "180.0")
+        self.assertEqual(mo._svg_coord(180.0), "180.0")
+        self.assertEqual(mo._svg_coord(-96.44), "-96.4")
+        self.assertEqual(mo._svg_coord(-0.04), "0.0")
+        self.assertEqual(mo._svg_coord(-0.0), "0.0")
+        self.assertEqual(mo._svg_height_label(Decimal("137.424")), "137.4")
+        self.assertEqual(mo._svg_height_label(168.0), "168")
+        self.assertEqual(mo._svg_height_label(79.06), "79.1")
+        with self.assertRaises(TypeError):
+            mo._svg_coord(True)
+
+    def test_svg_builder_uses_half_up_for_float_payloads(self) -> None:
+        # A hand-made payload with float values that end in an exact half.
+        payload = {
+            "profile": {"profile_id": "P1", "profile_name": "Half"},
+            "frame": {"frame_id": "F1", "frame_name": "f", "width_px": 1000, "height_px": 1000},
+            "points": [
+                {"point": name, "x_px": 2.25, "y_px": 460.25, "height_from_floor_cm": 79.06}
+                for name in mo.POINT_ORDER
+            ],
+        }
+        payload["points"][-2]["x_px"] = 100.25
+        payload["points"][-1]["x_px"] = 100.25 + 10
+        document = mo.build_svg(payload)
+        self.assertIn('id="point-top_of_head" cx="2.3" cy="460.3"', document)
+        self.assertIn('id="label-top_of_head" x="120.3" y="460.3">top_of_head 79.1 cm</text>', document)
+        ET.fromstring(document)
 
     def test_negative_zero_never_shown(self) -> None:
         self.assertEqual(mo._fixed(Decimal("-0.04"), 1), "0.0")
@@ -893,6 +944,57 @@ class MirrorOverlayTests(unittest.TestCase):
         (fake / "data").mkdir(parents=True)
         (fake / "data" / "frames.csv").write_text(FRAME_HEADER + "\n", encoding="utf-8")
         self.assertEqual(mo.default_data_dir(fake), fake)
+
+    def test_default_data_dir_env_override(self) -> None:
+        env_root = self.dir / "env-data"
+        (env_root / "data").mkdir(parents=True)
+        (env_root / "data" / "frames.csv").write_text(FRAME_HEADER + "\n", encoding="utf-8")
+        with _env("MIRROR_OVERLAY_DATA_DIR", None):
+            self.assertEqual(mo.default_data_dir(REPO), REPO)
+        # A folder that holds data/ works, and so does the data/ folder itself or surrounding spaces.
+        with _env("MIRROR_OVERLAY_DATA_DIR", str(env_root)):
+            self.assertEqual(mo.default_data_dir(REPO), env_root)
+        with _env("MIRROR_OVERLAY_DATA_DIR", f"  {env_root / 'data'}  "):
+            self.assertEqual(mo.default_data_dir(REPO), env_root)
+        # It wins over the script's own data folder.
+        with _env("MIRROR_OVERLAY_DATA_DIR", str(env_root)):
+            self.assertEqual(mo.default_data_dir(REPO, self.dir), env_root)
+
+    def test_default_data_dir_env_override_ignored_when_invalid(self) -> None:
+        # A folder without frames.csv, an empty value and whitespace all fall back to the normal lookup.
+        (self.dir / "empty_env").mkdir()
+        for value in (str(self.dir / "empty_env"), "", "   ", str(self.dir / "does-not-exist")):
+            with self.subTest(value=value), _env("MIRROR_OVERLAY_DATA_DIR", value):
+                self.assertEqual(mo.default_data_dir(REPO), REPO)
+                self.assertEqual(mo.default_data_dir(Path("/no/such/dir"), self.dir), Path("/no/such/dir"))
+
+    def test_env_override_used_by_cli(self) -> None:
+        env_root = self.dir / "env-cli"
+        (env_root / "data").mkdir(parents=True)
+        _write(env_root / "data" / "body_profiles.csv", PROFILE_HEADER, ["E1,Env,170,38,60"])
+        _write(env_root / "data" / "frames.csv", FRAME_HEADER, ["E1,env frame,1000,1000,100,900,500"])
+        env = {**os.environ, "MIRROR_OVERLAY_DATA_DIR": str(env_root)}
+        result = subprocess.run(
+            [sys.executable, str(REPO / "mirror_overlay.py"), "profiles"],
+            cwd=self.dir,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "E1 Env: height=170 cm, shoulder=38, arm=60\n")
+        # Explicit flags still win over the environment variable.
+        result = subprocess.run(
+            [sys.executable, str(REPO / "mirror_overlay.py"), "profiles", "--profiles", str(self.profiles_path)],
+            cwd=self.dir,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("P1 Ann", result.stdout)
 
     # ------------------------------------------------------------------ #
     # Validation: files and headers

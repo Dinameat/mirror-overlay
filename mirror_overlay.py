@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -541,6 +542,22 @@ def build_frames(frames: list[Frame]) -> list[dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 # SVG overlay
 # --------------------------------------------------------------------------- #
+def _svg_coord(value: Any) -> str:
+    """Format a coordinate to 0.1 px, rounded half up (never float formatting or "-0.0")."""
+    if not isinstance(value, Decimal):
+        if isinstance(value, bool):
+            raise TypeError("SVG coordinates must be numbers, not booleans")
+        value = Decimal(str(value))
+    return _fixed(value, 1)
+
+
+def _svg_height_label(value: Any) -> str:
+    """Format a height label in cm to 0.1 cm, rounded half up, from a Decimal or numeric value."""
+    if not isinstance(value, Decimal):
+        value = Decimal(str(value))
+    return _num(_round(value, 1))
+
+
 def build_svg(payload: dict[str, Any]) -> str:
     """Build a standalone SVG document from the public anchors payload."""
     profile = payload["profile"]
@@ -550,6 +567,9 @@ def build_svg(payload: dict[str, Any]) -> str:
     points = {p["point"]: p for p in payload["points"]}
     left_x = points["shoulder_left"]["x_px"]
     right_x = points["shoulder_right"]["x_px"]
+    left_x_str = _svg_coord(left_x)
+    right_x_str = _svg_coord(right_x)
+    label_x_str = _svg_coord(Decimal(str(right_x)) + Decimal(LABEL_OFFSET))
     title = (
         f"MirrorOverlay — {profile['profile_name']} ({profile['profile_id']}) on "
         f"{frame['frame_name']} ({frame['frame_id']}) — synthetic data"
@@ -563,17 +583,17 @@ def build_svg(payload: dict[str, Any]) -> str:
         f'  <g id="guides" stroke="{COLOUR}" stroke-width="{STROKE_WIDTH}" stroke-dasharray="{DASH}">',
     ]
     for name in VERTICAL_POINTS:
-        y = _fixed(Decimal(str(points[name]["y_px"])), 1)
+        y = _svg_coord(points[name]["y_px"])
         lines.append(
-            f'    <line id="guide-{name}" x1="{_fixed(Decimal(str(left_x)), 1)}" '
-            f'y1="{y}" x2="{_fixed(Decimal(str(right_x)), 1)}" y2="{y}"/>'
+            f'    <line id="guide-{name}" x1="{left_x_str}" '
+            f'y1="{y}" x2="{right_x_str}" y2="{y}"/>'
         )
     lines.append("  </g>")
     lines.append(f'  <g id="points" fill="{COLOUR}">')
     for name in POINT_ORDER:
         point = points[name]
-        cx = _fixed(Decimal(str(point["x_px"])), 1)
-        cy = _fixed(Decimal(str(point["y_px"])), 1)
+        cx = _svg_coord(point["x_px"])
+        cy = _svg_coord(point["y_px"])
         lines.append(f'    <circle id="point-{name}" cx="{cx}" cy="{cy}" r="{DOT_RADIUS}"/>')
     lines.append("  </g>")
     lines.append(
@@ -581,10 +601,9 @@ def build_svg(payload: dict[str, Any]) -> str:
     )
     for name in VERTICAL_POINTS:
         point = points[name]
-        x = _fixed(Decimal(str(right_x)) + Decimal(LABEL_OFFSET), 1)
-        y = _fixed(Decimal(str(point["y_px"])), 1)
-        text = f"{name} {_num(Decimal(str(point['height_from_floor_cm'])))} cm"
-        lines.append(f'    <text id="label-{name}" x="{x}" y="{y}">{escape(text)}</text>')
+        y = _svg_coord(point["y_px"])
+        text = f"{name} {_svg_height_label(point['height_from_floor_cm'])} cm"
+        lines.append(f'    <text id="label-{name}" x="{label_x_str}" y="{y}">{escape(text)}</text>')
     lines.append("  </g>")
     lines.append("</svg>")
     return "\n".join(lines) + "\n"
@@ -672,7 +691,14 @@ def render_text(command: str, payload: Any) -> str:
 # CLI
 # --------------------------------------------------------------------------- #
 def default_data_dir(script_dir: Path, cwd: Path | None = None) -> Path:
-    """Folder that holds the default data/ CSVs (next to the script, else the working directory)."""
+    """Folder that holds the default data/ CSVs (env override, script dir, else working directory)."""
+    env_dir = os.environ.get("MIRROR_OVERLAY_DATA_DIR", "").strip()
+    if env_dir:
+        candidate = Path(env_dir)
+        if (candidate / "data" / "frames.csv").is_file():
+            return candidate
+        if (candidate / "frames.csv").is_file():
+            return candidate.parent
     if (script_dir / "data" / "frames.csv").is_file():
         return script_dir
     here = cwd if cwd is not None else Path.cwd()
