@@ -1,0 +1,7 @@
+frame_id,frame_name,width_px,height_px,head_top_y_px,floor_y_px,center_x_px
+FR_01,portrait 1080x1920,1080,1920,180,1720,540
+FR_02,square 1000x1000,1000,1000,60,960,500
+FR_03,landscape 1600x900,1600,900,110,860,780
+FR_04,off-centre 1200x1600,1200,1600,150,1500,60
+FR_05,cropped head 1080x1350,1080,1350,-120,1290,540
+FR_06,cropped feet 1080x1350,1080,1350,40,1450,540

@@ -1,0 +1,10 @@
+MirrorOverlay
+Educational CLI that turns body landmark anchors into pixel coordinates and
+writes a simple SVG overlay for a photo frame. The drawing layer only:
+no camera, no image reading, no model.
+Created by Dina Torabi (GitHub: @Dinameat) in 2026.
+If you use, copy, or adapt this project or its code, please keep the credit to
+Dina Torabi (@Dinameat) and link to https://github.com/Dinameat/mirror-overlay.
+License: GNU General Public License v3.0 or later (see LICENSE).
+Copies and modified versions must stay under the GPL, keep this credit, and
+make their source code available. You may not claim you wrote this project.
